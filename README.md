@@ -87,8 +87,10 @@ In RViz's **MotionPlanning** panel:
 
 ## Real robot
 
-Our arms run **PolyScope X**. Connect the PC to the robot with an Ethernet cable. The robot is at
-`192.168.56.101` and the PC must be `192.168.56.1` (netmask `255.255.255.0`).
+Our arms run **PolyScope X**. Connect the PC to the robot with an Ethernet cable and give the PC a
+static address on the robot's subnet (netmask `255.255.255.0`). The robot's IP is shown on the
+pendant (☰ → Settings → Network); pass it as `robot_ip:=<ROBOT_IP>` when starting the robot (it is
+required, there is no default). Below, `<ROBOT_IP>` is the robot's address and `<PC_IP>` the PC's.
 
 Each arm is identified by its serial number (on the label on the arm base), which selects its
 calibration file in `ur7e_robotiq_bringup/config/calibration/`:
@@ -108,7 +110,7 @@ the pendant.
 2. Power on the robot and release the brakes.
 3. Terminal 1 (driver):
    ```bash
-   ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_serial:=<SERIAL>
+   ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_ip:=<ROBOT_IP> robot_serial:=<SERIAL>
    ```
    The driver sends the program and the gripper activates (its fingers open and close). This
    stops the program once; the driver resends it automatically. Wait for `Gripper ready.`
@@ -140,7 +142,8 @@ and add `headless_mode:=false`:
 
 1. Terminal 1:
    ```bash
-   ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_serial:=<SERIAL> headless_mode:=false
+   ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_ip:=<ROBOT_IP> robot_serial:=<SERIAL> \
+     headless_mode:=false
    ```
 2. On the pendant, open the `ros_control` program (it contains a single **External Control**
    node) and press play. If the External Control node is **yellow** (always the case after the
@@ -161,7 +164,7 @@ On the teach pendant (PolyScope X 10.13):
    doesn't use it): install
    [`external-control-1.2.1.urcapx`](https://github.com/UniversalRobots/Universal_Robots_ExternalControl_URCapX/releases)
    from a USB stick via ☰ → System Manager → URCaps → **+URCap**. After the reboot, open the
-   **External Control** application and set the host IP to `192.168.56.1`. Create and save a
+   **External Control** application and set the host IP to the PC's address (`<PC_IP>`). Create and save a
    program `ros_control` containing only an **External Control** node.
 3. **Tool Comm Forwarder URCapX** (lets ROS talk to the gripper through the wrist connector):
    install [`tool-comm-forwarder-1.0.0.urcapx`](https://github.com/UniversalRobots/Universal_Robots_ToolComm_Forwarder_URCapX/releases)
@@ -170,10 +173,10 @@ On the teach pendant (PolyScope X 10.13):
 4. **No Robotiq URCapX:** uninstall the Robotiq Grippers URCapX if it's installed (it takes over
    the wrist serial port), and set Application → Communication → Tool I/O → **Controlled By** to
    **User**. Then **restart the controller**: the change only takes effect after a restart.
-   Check with `ros2 run ur7e_robotiq_bringup check_gripper_comm.py` (see Troubleshooting).
+   Check with `ros2 run ur7e_robotiq_bringup check_gripper_comm.py <ROBOT_IP>` (see Troubleshooting).
 5. **Calibration** (once per arm): with the robot on, run
    ```bash
-   ros2 launch ur_calibration calibration_correction.launch.py robot_ip:=192.168.56.101 \
+   ros2 launch ur_calibration calibration_correction.launch.py robot_ip:=<ROBOT_IP> \
      target_filename:=$HOME/ur7e_<SERIAL>.yaml
    ```
    and add the file to `ur7e_robotiq_bringup/config/calibration/`. (The apt `ur_calibration`
@@ -222,7 +225,7 @@ RS-485 once the `ros_control` program has been played, so the gripper is activat
 first, and have `ros_control` played at least once since the robot booted):
 
 ```bash
-ros2 run ur7e_robotiq_bringup check_gripper_comm.py
+ros2 run ur7e_robotiq_bringup check_gripper_comm.py <ROBOT_IP>
 ```
 
 | Symptom | Cause / fix |

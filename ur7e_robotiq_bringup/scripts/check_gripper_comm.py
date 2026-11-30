@@ -6,14 +6,13 @@ prints the reply. The gripper does not move. Stop the ROS driver first (only one
 use the forwarder at a time), and have the ros_control program played at least once since the
 robot booted (that is what powers the tool and enables RS-485).
 
-    ros2 run ur7e_robotiq_bringup check_gripper_comm.py [robot_ip]
+    ros2 run ur7e_robotiq_bringup check_gripper_comm.py <robot_ip>
 """
 
 import socket
 import sys
 import time
 
-ROBOT_IP = sys.argv[1] if len(sys.argv) > 1 else "192.168.56.101"
 PORT = 54321
 
 
@@ -27,10 +26,14 @@ def crc16(data: bytes) -> bytes:
 
 
 def main():
+    if len(sys.argv) != 2:
+        print("usage: ros2 run ur7e_robotiq_bringup check_gripper_comm.py <robot_ip>")
+        return 2
+    robot_ip = sys.argv[1]
     try:
-        s = socket.create_connection((ROBOT_IP, PORT), timeout=3)
+        s = socket.create_connection((robot_ip, PORT), timeout=3)
     except OSError as e:
-        print(f"FAIL: cannot connect to {ROBOT_IP}:{PORT} ({e}).")
+        print(f"FAIL: cannot connect to {robot_ip}:{PORT} ({e}).")
         print("  -> Is the Tool Comm Forwarder URCapX installed and started? Is port 54321 allowed")
         print("     under Settings > Security > General > Inbound Connections?")
         return 1

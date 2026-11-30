@@ -3,12 +3,12 @@
 Simulated (no robot needed):
     ros2 launch ur7e_robotiq_bringup start_robot.launch.py use_mock_hardware:=true
 
-Real robot, robot in Remote control mode (robot_serial is on the arm's label and selects its
-calibration):
-    ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_serial:=20265702158
+Real robot, robot in Remote control mode (robot_ip is required; robot_serial is on the arm's
+label and selects its calibration):
+    ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_ip:=<ROBOT_IP> robot_serial:=20265702158
 
 Real robot using the ros_control program on the pendant instead (robot in Local mode):
-    ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_serial:=20265702158 headless_mode:=false
+    ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_ip:=<ROBOT_IP> robot_serial:=20265702158 headless_mode:=false
 
 This wraps ur_robot_driver's standard ur_control.launch.py, swapping in our combined
 arm + gripper model, and adds Robotiq's gripper controllers (robotiq_controllers), configured by
@@ -64,12 +64,25 @@ class ParameterFilePath(Substitution):
 # END_CITATION
 
 
-def start_if_no_other_gripper_bridge(context, use_tool_communication, actions):
-    """Start `actions`, unless a gripper serial bridge from an earlier launch is still running.
+def check_and_start(context, use_mock_hardware, robot_ip, use_tool_communication, actions):
+    """Start `actions` after checking that robot_ip is given (real robot only) and that no gripper
+    serial bridge from an earlier launch is still running.
 
     A leftover socat (e.g. from a launch that crashed) also holds a connection to the robot's
     Tool Comm Forwarder and the /tmp/ttyUR link, and the gripper then never answers.
     """
+    if context.perform_substitution(use_mock_hardware) == "true":
+        # robot_ip is unused in simulation; give the driver's launch file a placeholder.
+        return [SetLaunchConfiguration("robot_ip", "0.0.0.0")] + actions
+    if not context.perform_substitution(robot_ip).strip():
+        return [
+            LogInfo(
+                msg="robot_ip is required for the real robot, e.g. "
+                "ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_ip:=<ROBOT_IP> "
+                "robot_serial:=<SERIAL>  (or use_mock_hardware:=true to simulate)"
+            ),
+            Shutdown(reason="robot_ip not set"),
+        ]
     if context.perform_substitution(use_tool_communication) != "true":
         return actions
     found = subprocess.run(["pgrep", "-f", "socat.*link=/tmp/ttyUR"], capture_output=True)
@@ -96,9 +109,9 @@ def generate_launch_description():
     declared_arguments = [
         DeclareLaunchArgument(
             "robot_ip",
-            default_value="192.168.56.101",
-            description="IP address of the robot (UR's standard direct-cable address). "
-            "Ignored with use_mock_hardware:=true.",
+            default_value="",
+            description="IP address of the robot. Required for the real robot; "
+            "ignored with use_mock_hardware:=true.",
         ),
         DeclareLaunchArgument(
             "use_mock_hardware",
@@ -269,8 +282,10 @@ def generate_launch_description():
     )
 
     start = OpaqueFunction(
-        function=start_if_no_other_gripper_bridge,
+        function=check_and_start,
         args=[
+            use_mock_hardware,
+            robot_ip,
             use_tool_communication,
             [ur_control, mock_gripper_spawner, real_gripper_spawner, gripper_bringup],
         ],
