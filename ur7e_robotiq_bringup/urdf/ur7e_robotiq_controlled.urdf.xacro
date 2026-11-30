@@ -5,6 +5,7 @@
   arguments that ur_robot_driver's ur_rsp.launch.py passes in.
 -->
 <robot xmlns:xacro="http://wiki.ros.org/xacro" name="ur7e_robotiq">
+  <!-- BEGIN_CITATION [3, ur_robot_driver/urdf/ur.urdf.xacro:4-55] -->
   <xacro:arg name="name" default="ur7e"/>
 
   <xacro:include filename="$(find ur7e_robotiq_description)/urdf/ur7e_robotiq_macro.xacro"/>
@@ -56,7 +57,9 @@
 
   <xacro:property name="initial_positions_file" value="$(arg initial_positions_file)"/>
   <xacro:property name="blocking_read" value="$(arg blocking_read)"/>
+  <!-- END_CITATION -->
 
+  <!-- BEGIN_CITATION [2, my_robot_cell/my_robot_cell_control/urdf/my_robot_cell_controlled.urdf.xacro:24-36] -->
   <link name="world"/>
 
   <xacro:ur7e_robotiq
@@ -71,8 +74,10 @@
     safety_k_position="$(arg safety_k_position)">
     <origin xyz="0 0 0" rpy="0 0 0"/>
   </xacro:ur7e_robotiq>
+  <!-- END_CITATION -->
 
   <!-- ros2_control for the arm (provided by ur_robot_driver) -->
+  <!-- BEGIN_CITATION [3, ur_robot_driver/urdf/ur.urdf.xacro:81-111] -->
   <xacro:ur_ros2_control
     name="$(arg name)"
     tf_prefix="$(arg tf_prefix)"
@@ -103,6 +108,7 @@
     ur_type="$(arg ur_type)"
     verify_robot_model="$(arg verify_robot_model)"
     non_blocking_read="${not blocking_read}"/>
+  <!-- END_CITATION -->
 
   <!-- ros2_control for the gripper (from robotiq_description).
        Simulation: mock hardware. Real robot: robotiq_driver, talking Modbus RTU through the UR wrist

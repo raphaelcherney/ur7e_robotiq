@@ -3,7 +3,7 @@
     ros2 launch ur7e_robotiq_moveit_config demo.launch.py
 
 No robot needed. This is the same as running, in two terminals:
-    ros2 launch ur7e_robotiq_control start_robot.launch.py use_mock_hardware:=true
+    ros2 launch ur7e_robotiq_bringup start_robot.launch.py use_mock_hardware:=true
     ros2 launch ur7e_robotiq_moveit_config moveit.launch.py
 """
 
@@ -18,7 +18,7 @@ def generate_launch_description():
     robot = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution(
-                [FindPackageShare("ur7e_robotiq_control"), "launch", "start_robot.launch.py"]
+                [FindPackageShare("ur7e_robotiq_bringup"), "launch", "start_robot.launch.py"]
             )
         ),
         # The driver's plain RViz is off; MoveIt's RViz below is used instead.

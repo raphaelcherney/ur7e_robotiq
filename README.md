@@ -1,29 +1,50 @@
 # UR7e + Robotiq 2F-85 (ROS 2 Lyrical)
 
 ROS 2 packages for our UR7e arm with a Robotiq 2F-85 gripper, including a MoveIt demo.
-The layout follows Universal Robots' official
+These packages are thin layers over the official ones: the arm comes from Universal Robots'
+driver, description and MoveIt config, and the gripper from Robotiq's driver, controllers and
+description. The layout follows Universal Robots'
 [`my_robot_cell` tutorial](https://docs.universal-robots.com/Universal_Robots_ROS2_Documentation/doc/ur_tutorials/my_robot_cell/doc/index.html),
 so the UR documentation applies directly.
 
 | Package | What it contains |
 | --- | --- |
 | `ur7e_robotiq_description` | URDF of arm + coupling + gripper (no control) and a model viewer |
-| `ur7e_robotiq_control` | Starts the robot with ros2_control: real arm, or mock (simulated) hardware |
-| `ur7e_robotiq_moveit_config` | MoveIt config (planning groups, poses, controllers) and launch files |
+| `ur7e_robotiq_bringup` | Starts the robot (real arm, or mock/simulated hardware). Implements no controllers: see below |
+| `ur7e_robotiq_moveit_config` | Adds the gripper to UR's `ur_moveit_config`, and launch files |
+
+`ur7e_robotiq_bringup` connects the existing pieces:
+
+- `launch/start_robot.launch.py` runs UR's `ur_control.launch.py` with our arm + gripper model, and
+  adds Robotiq's gripper controllers, configured by Robotiq's own
+  `robotiq_description/config/robotiq_controllers.yaml`. Arm and gripper share one controller
+  manager.
+- `urdf/ur7e_robotiq_controlled.urdf.xacro`: the model plus the `ros2_control` hardware for both
+  (UR's and Robotiq's xacro macros).
+- `config/`: per-arm calibration files, the controller manager settings for the real gripper, and
+  the gripper controllers' types (`gripper_controllers.yaml`).
+- `scripts/gripper_bringup.py` starts the real gripper once the robot powers the tool, and
+  `scripts/check_gripper_comm.py` checks the gripper connection (see Troubleshooting).
 
 Everything else (UR driver, UR description, MoveIt) is installed from apt. The Robotiq gripper
-driver isn't released for Lyrical, so it is built from source (listed in `ur7e_robotiq.repos`).
+packages ([robotiq/robotiq-ros](https://github.com/robotiq/robotiq-ros), Robotiq's official
+driver) aren't released for Lyrical, so they are built from source (listed in `ur7e_robotiq.repos`).
+The MoveIt package only adds the gripper to UR's own `ur_moveit_config`.
+
+**Authors:** Raphael Cherney, written with Claude Code (Anthropic). Sources and AI use are cited
+in [`citations.txt`](citations.txt), following the
+[NU MSR citation rules](https://nu-msr.github.io/citation_rules.html).
 
 ## One-time setup
 
 ```bash
 mkdir -p ~/ws/ur/src && cd ~/ws/ur/src
 git clone https://github.com/raphaelcherney/ur7e_robotiq.git
-vcs import . < ur7e_robotiq/ur7e_robotiq.repos     # Robotiq driver + serial library
+vcs import . < ur7e_robotiq/ur7e_robotiq.repos     # Robotiq's gripper packages
 cd ~/ws/ur
 source /opt/ros/lyrical/setup.bash
 rosdep install --from-paths src --ignore-src -y   # installs any missing apt packages
-colcon build --symlink-install
+colcon build --symlink-install                    # needs internet: fetches the Robotiq SDK
 
 # Make every new terminal ready to use (run these two lines once):
 echo "source ~/ws/ur/install/setup.bash" >> ~/.bashrc
@@ -39,6 +60,17 @@ it goes in `~/.bashrc`.
 After building **new** packages, open a new terminal (or `source ~/ws/ur/install/setup.bash`
 again) so ROS finds them.
 
+**Workspace set up before Dec 2026?** It used PickNik's older Robotiq driver. Switch to Robotiq's:
+
+```bash
+cd ~/ws/ur/src
+git -C ur7e_robotiq pull
+rm -rf ros2_robotiq_gripper serial                  # old driver and its serial library
+vcs import . < ur7e_robotiq/ur7e_robotiq.repos
+cd ~/ws/ur && rm -rf build install log
+rosdep install --from-paths src --ignore-src -y && colcon build --symlink-install
+```
+
 ## MoveIt demo (no robot needed)
 
 ```bash
@@ -47,8 +79,10 @@ ros2 launch ur7e_robotiq_moveit_config demo.launch.py
 
 In RViz's **MotionPlanning** panel:
 
-- **Planning Group `ur_manipulator`**: drag the interactive marker (it sits at the gripper TCP,
-  between the fingers), or pick a goal like `home` / `up` / `test_configuration`, then **Plan & Execute**.
+- **Planning Group `ur_manipulator`**: drag the interactive marker (it sits at the tool flange,
+  `tool0`), or pick a goal like `home` / `up` / `test_configuration`, then **Plan & Execute**.
+  From code, give pose goals for the link `gripper_tcp` (between the fingers) to place the
+  gripper rather than the flange.
 - **Planning Group `gripper`**: pick goal state `open` or `close`, then **Plan & Execute**.
 
 ## Real robot
@@ -57,7 +91,7 @@ Our arms run **PolyScope X**. Connect the PC to the robot with an Ethernet cable
 `192.168.56.101` and the PC must be `192.168.56.1` (netmask `255.255.255.0`).
 
 Each arm is identified by its serial number (on the label on the arm base), which selects its
-calibration file in `ur7e_robotiq_control/config/calibration/`:
+calibration file in `ur7e_robotiq_bringup/config/calibration/`:
 
 | Serial | Calibration |
 | --- | --- |
@@ -74,7 +108,7 @@ the pendant.
 2. Power on the robot and release the brakes.
 3. Terminal 1 (driver):
    ```bash
-   ros2 launch ur7e_robotiq_control start_robot.launch.py robot_serial:=<SERIAL>
+   ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_serial:=<SERIAL>
    ```
    The driver sends the program and the gripper activates (its fingers open and close). This
    stops the program once; the driver resends it automatically. Wait for `Gripper ready.`
@@ -106,7 +140,7 @@ and add `headless_mode:=false`:
 
 1. Terminal 1:
    ```bash
-   ros2 launch ur7e_robotiq_control start_robot.launch.py robot_serial:=<SERIAL> headless_mode:=false
+   ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_serial:=<SERIAL> headless_mode:=false
    ```
 2. On the pendant, open the `ros_control` program (it contains a single **External Control**
    node) and press play. If the External Control node is **yellow** (always the case after the
@@ -136,13 +170,13 @@ On the teach pendant (PolyScope X 10.13):
 4. **No Robotiq URCapX:** uninstall the Robotiq Grippers URCapX if it's installed (it takes over
    the wrist serial port), and set Application → Communication → Tool I/O → **Controlled By** to
    **User**. Then **restart the controller**: the change only takes effect after a restart.
-   Check with `ros2 run ur7e_robotiq_control check_gripper_comm.py` (see Troubleshooting).
+   Check with `ros2 run ur7e_robotiq_bringup check_gripper_comm.py` (see Troubleshooting).
 5. **Calibration** (once per arm): with the robot on, run
    ```bash
    ros2 launch ur_calibration calibration_correction.launch.py robot_ip:=192.168.56.101 \
      target_filename:=$HOME/ur7e_<SERIAL>.yaml
    ```
-   and add the file to `ur7e_robotiq_control/config/calibration/`. (The apt `ur_calibration`
+   and add the file to `ur7e_robotiq_bringup/config/calibration/`. (The apt `ur_calibration`
    for Lyrical fails to connect to PolyScope X; build it from the
    [UR driver source](https://github.com/UniversalRobots/Universal_Robots_ROS2_Driver) if needed.)
 
@@ -150,9 +184,16 @@ On the teach pendant (PolyScope X 10.13):
 
 Tested on UR7e **20265702158** (PolyScope X 10.13) with the 2F-85: driver connection with its
 calibration, gripper activation and open/close (direct and through MoveIt), arm trajectories,
-and MoveIt planning and execution from RViz.
+and MoveIt planning and execution from RViz. Those tests used PickNik's
+`ros2_robotiq_gripper`; this version uses Robotiq's `robotiq-ros` v1.4.1 instead, which is
+tested in simulation only so far.
 
 Known issues / not yet done:
+
+- **Re-test the real gripper with robotiq-ros.** The new driver checks that the gripper answers
+  as soon as it opens `/tmp/ttyUR`, so the gripper hardware is no longer opened at launch:
+  `gripper_bringup.py` starts it once the robot program runs. Its error messages also differ from
+  the old driver's, so the Troubleshooting table below may quote old messages.
 
 - The first gripper activation after starting the driver stops the robot program (resent
   automatically in headless mode; with the pendant program you press play twice once). Cause: `robotiq_driver` blocks ros2_control's loop for ~2 s while
@@ -174,13 +215,13 @@ connector. The **Tool Comm Forwarder URCapX** on the robot exposes it on TCP por
 driver turns that into a virtual serial port `/tmp/ttyUR` on the PC (with `socat`), and
 `robotiq_driver` talks Modbus RTU over it. The robot only powers the tool (24 V) and enables
 RS-485 once the `ros_control` program has been played, so the gripper is activated then, by
-`ur7e_robotiq_control/scripts/gripper_bringup.py`.
+`ur7e_robotiq_bringup/scripts/gripper_bringup.py`.
 
 **Check the gripper connection directly** (read-only, the gripper doesn't move; stop the driver
 first, and have `ros_control` played at least once since the robot booted):
 
 ```bash
-ros2 run ur7e_robotiq_control check_gripper_comm.py
+ros2 run ur7e_robotiq_bringup check_gripper_comm.py
 ```
 
 | Symptom | Cause / fix |
@@ -188,13 +229,13 @@ ros2 run ur7e_robotiq_control check_gripper_comm.py
 | `Package 'ur7e_robotiq_...' not found` | The workspace isn't sourced in this terminal: `source ~/ws/ur/install/setup.bash`. |
 | `No such file or directory: /opt/ros/lyrical/share/robotiq_description/urdf/2f_85.ros2_control.xacro` | This terminal was sourced before the Robotiq packages were built into the workspace, so it finds the older apt `robotiq_description`. Run `source ~/ws/ur/install/setup.bash` again (or open a new terminal). After building **new** packages, always re-source. |
 | Driver log: `socat ... Broken pipe`, `Failed to communicate with the Robotiq gripper`; `check_gripper_comm.py` says *the robot closed the connection immediately* | The forwarder can't open the wrist serial port. Uninstall the **Robotiq Grippers URCapX**, set Tool I/O **Controlled By** to **User**, then **restart the controller** (a restart is required). Also check the forwarder is **Started** in the Application screen. |
-| Driver log: `Resending the command ... Requested 8 bytes, but got 0` five times, then `Failed to deactivate the gripper`; or the launch stops with *A gripper serial bridge (socat on /tmp/ttyUR) from an earlier launch is still running* | A bridge from an earlier launch (e.g. one that crashed) is still connected to the forwarder. Stop all robot launches, run `pkill -f 'link=/tmp/ttyUR'; pkill -f tool_communication.py`, then start again. |
+| Driver log: the gripper doesn't answer even though `check_gripper_comm.py` worked before; or the launch stops with *A gripper serial bridge (socat on /tmp/ttyUR) from an earlier launch is still running* | A bridge from an earlier launch (e.g. one that crashed) is still connected to the forwarder. Stop all robot launches, run `pkill -f 'link=/tmp/ttyUR'; pkill -f tool_communication.py`, then start again. |
 | `check_gripper_comm.py`: *cannot connect* | Forwarder not installed/started, or port 54321 blocked under Inbound Connections. |
 | `check_gripper_comm.py`: *no valid reply* | Tool not powered yet: play `ros_control` once. Then check the gripper cable. |
 | *"Program is not finished. Complete the yellow program-nodes..."* when pressing play | The External Control node has no program yet (normal after a robot reboot). With the driver running, select the node, press **Update program**, then play. |
 | The program stops a second after you first press play; robot log says *Socket timed out waiting for command on reverse_socket* | Expected once per driver start: the gripper's activation briefly blocks the driver. Headless mode resends the program automatically; with the pendant program, press play again. |
 | Gripper commands "stall" and the fingers don't move after a robot reboot | The gripper isn't really activated. `gripper_bringup` re-activates it automatically; to do it by hand: `ros2 service call /robotiq_activation_controller/reactivate_gripper std_srvs/srv/Trigger`. |
-| `Could not activate the gripper` in the driver log | Fix the cause above, then restart the driver (`robotiq_driver` can't retry after a failed connection). |
+| `Cannot connect to the Robotiq gripper on /tmp/ttyUR` / `Could not activate the gripper` in the driver log | Fix the cause above, then retry without restarting: `ros2 control set_hardware_component_state RobotiqGripperHardwareInterface active`, then activate the gripper controllers (`ros2 control switch_controllers --activate gripper_joint_state_broadcaster robotiq_gripper_controller robotiq_activation_controller`). Or restart the driver. |
 | `/joint_states` has extra joints named `UR<serial>_...` | That's the robot's own ROS 2 node. Set `export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (see setup). |
 | Driver warns *dashboard server is not available* | Normal on PolyScope X. |
 | Red `Aborting, no controller is switched! (::STRICT switch)` / `Controller stopper: Could not deactivate requested controllers` right after the program stops or starts | Harmless: ur_robot_driver's controller stopper sends each switch twice, and the second finds nothing left to switch. Check `ros2 control list_controllers` if in doubt. |
@@ -209,7 +250,7 @@ ros2 run ur7e_robotiq_control check_gripper_comm.py
 ros2 launch ur7e_robotiq_description view_robot.launch.py
 
 # Robot without MoveIt (simulated), e.g. to test your own controller code
-ros2 launch ur7e_robotiq_control start_robot.launch.py use_mock_hardware:=true
+ros2 launch ur7e_robotiq_bringup start_robot.launch.py use_mock_hardware:=true
 
 # Re-activate the real gripper (e.g. after a fault or power cycle)
 ros2 service call /robotiq_activation_controller/reactivate_gripper std_srvs/srv/Trigger
@@ -224,9 +265,11 @@ ros2 action send_goal /robotiq_gripper_controller/gripper_cmd \
 ## Where things are
 
 - Gripper TCP offset: `ur7e_robotiq_description/urdf/ur7e_robotiq_macro.xacro` (`gripper_tcp_joint`)
-- Named poses, planning groups, collision matrix: `ur7e_robotiq_moveit_config/config/ur7e_robotiq.srdf`
-- Gripper controller settings: `ur7e_robotiq_control/config/robotiq_controllers.yaml`
-- Per-robot calibrations: `ur7e_robotiq_control/config/calibration/`
-- Real-gripper startup logic: `ur7e_robotiq_control/scripts/gripper_bringup.py` and
-  `ur7e_robotiq_control/config/controller_manager_real_gripper.yaml`
+- Gripper planning group, poses and collision matrix: `ur7e_robotiq_moveit_config/config/ur7e_robotiq.srdf.xacro`
+  (the arm group and its `home` / `up` / `test_configuration` poses come from `ur_moveit_config`)
+- Gripper controller settings: `robotiq_description/config/robotiq_controllers.yaml` (Robotiq's, used
+  as is); `ur7e_robotiq_bringup/config/gripper_controllers.yaml` only names the controller types
+- Per-robot calibrations: `ur7e_robotiq_bringup/config/calibration/`
+- Real-gripper startup logic: `ur7e_robotiq_bringup/scripts/gripper_bringup.py` and
+  `ur7e_robotiq_bringup/config/controller_manager_real_gripper.yaml`
 - Arm controllers: ur_robot_driver's own `config/ur_controllers.yaml` (used unchanged)

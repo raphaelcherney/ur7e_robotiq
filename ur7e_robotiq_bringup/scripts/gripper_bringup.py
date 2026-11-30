@@ -5,12 +5,13 @@ On the real robot the gripper is reached through the UR wrist connector (Tool Co
 URCapX). The robot only powers the tool and enables its RS-485 interface once the External
 Control program has been played, so the gripper can't be activated at launch.
 
-- The gripper hardware starts "inactive" (config/controller_manager_real_gripper.yaml): its serial
-  port, i.e. the connection to the forwarder, is opened at launch.
-- Each time the program starts, this node waits a moment, then activates the gripper hardware
-  (first time only; re-activated once more if that activation looks incomplete) and any gripper
-  controllers that aren't active.
-- In headless mode, if that first activation stops the robot program, the program is resent
+- The gripper hardware isn't started at launch (config/controller_manager_real_gripper.yaml):
+  robotiq_driver checks that the gripper answers as soon as it opens its serial port.
+- Each time the program starts, this node waits a moment, then starts the gripper hardware
+  (first time only: robotiq_driver opens /tmp/ttyUR, which connects to the forwarder, and runs
+  the activation stroke; re-activated once more if that activation looks incomplete) and any
+  gripper controllers that aren't active.
+- In headless mode, if that first start stops the robot program, the program is resent
   automatically (with the pendant workflow you press play again instead).
 - It never switches anything off: the robot keeps the tool powered when the program stops, and
   ur_robot_driver's controller_stopper pauses the gripper controllers together with the arm's.
