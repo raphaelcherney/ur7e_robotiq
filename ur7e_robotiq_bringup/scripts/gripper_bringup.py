@@ -108,8 +108,8 @@ class GripperBringup(Node):
         # one explicit re-activation (fingers open/close).
         self.needs_reactivation = ok and time.monotonic() - self.activation_start < 0.5
         if self.headless and ok and self.resend_timer is None:
-            # Activating the gripper hardware blocks ros2_control for ~2 s, which makes the
-            # robot's control script time out and exit. Restart it if that happened.
+            # Starting the gripper hardware opens /tmp/ttyUR, which connects UR's serial bridge
+            # to the Tool Comm Forwarder and stops the robot program. Restart it if that happened.
             self.resend_timer = self.create_timer(1.0, self.resend_if_stopped)
         if res is None or not res.ok:
             self.get_logger().error(

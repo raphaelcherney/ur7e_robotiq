@@ -182,26 +182,27 @@ On the teach pendant (PolyScope X 10.13):
 
 ### Status (Nov 2026)
 
-Tested on UR7e **20265702158** (PolyScope X 10.13) with the 2F-85: driver connection with its
-calibration, gripper activation and open/close (direct and through MoveIt), arm trajectories,
-and MoveIt planning and execution from RViz. Those tests used PickNik's
-`ros2_robotiq_gripper`; this version uses Robotiq's `robotiq-ros` v1.4.1 instead, which is
-tested in simulation only so far.
+Tested on UR7e **20265702158** (PolyScope X 10.13) with the 2F-85 and Robotiq's `robotiq-ros`
+v1.4.1 (30 Nov 2026), headless mode, starting with the tool unpowered (no robot program run since
+boot): the program is sent, the gripper connects and activates, the program is resent
+automatically, then gripper open/close through its action (with the gripper's own
+"reached"/"stalled" detection) and through MoveIt, and a MoveIt pose goal for `gripper_tcp`
+(5 cm up at 10% speed). Earlier tests with PickNik's `ros2_robotiq_gripper` also covered the
+pendant-program workflow and starting right after a robot boot; those haven't been repeated with
+`robotiq-ros` yet.
 
 Known issues / not yet done:
 
-- **Re-test the real gripper with robotiq-ros.** The new driver checks that the gripper answers
-  as soon as it opens `/tmp/ttyUR`, so the gripper hardware is no longer opened at launch:
-  `gripper_bringup.py` starts it once the robot program runs. Its error messages also differ from
-  the old driver's, so the Troubleshooting table below may quote old messages.
-
-- The first gripper activation after starting the driver stops the robot program (resent
-  automatically in headless mode; with the pendant program you press play twice once). Cause: `robotiq_driver` blocks ros2_control's loop for ~2 s while
-  the gripper does its activation stroke, so the arm driver sends nothing and the robot's
-  External Control script exits (`Socket timed out waiting for command on reverse_socket`).
-- Starting right after a robot boot (boot → driver → Update program → play) was tested and works.
-- Headless mode (the default, robot in Remote) was tested: program sent, gripper activated,
-  program automatically resent, gripper commands and arm trajectories OK.
+- The robot program stops once per driver start, when `robotiq_driver` opens `/tmp/ttyUR` (that
+  is when UR's serial bridge connects to the Tool Comm Forwarder). The driver log shows
+  `Connection to reverse interface dropped` right after `connecting to a gripper on /tmp/ttyUR`.
+  In headless mode `gripper_bringup.py` resends the program a second later; with the pendant
+  program you press play once more. The gripper activates while the program is stopped, so its
+  ~2 s activation no longer causes a second stop.
+- The driver's first one or two status reads fail (`initial status read attempt 1 of 3 failed`)
+  before it connects. Harmless: it retries by itself.
+- Not yet tested with `robotiq-ros`: the pendant-program workflow (`headless_mode:=false`), and
+  closing on an object (the action should report `stalled: true`).
 - UR7e **20265702166** still needs the one-time robot setup below and its calibration file.
 - The `ros_control` program on 20265702158 also has a Script node
   (`set_tool_voltage(24)`, `set_tool_communication(True, 115200, 0, 1, 1.5, 3.5)`) before the
@@ -233,7 +234,7 @@ ros2 run ur7e_robotiq_bringup check_gripper_comm.py
 | `check_gripper_comm.py`: *cannot connect* | Forwarder not installed/started, or port 54321 blocked under Inbound Connections. |
 | `check_gripper_comm.py`: *no valid reply* | Tool not powered yet: play `ros_control` once. Then check the gripper cable. |
 | *"Program is not finished. Complete the yellow program-nodes..."* when pressing play | The External Control node has no program yet (normal after a robot reboot). With the driver running, select the node, press **Update program**, then play. |
-| The program stops a second after you first press play; robot log says *Socket timed out waiting for command on reverse_socket* | Expected once per driver start: the gripper's activation briefly blocks the driver. Headless mode resends the program automatically; with the pendant program, press play again. |
+| The program stops a second after it first starts; driver log says `Connection to reverse interface dropped` right after `connecting to a gripper on /tmp/ttyUR` | Expected once per driver start (see Status). Headless mode resends the program automatically; with the pendant program, press play again. |
 | Gripper commands "stall" and the fingers don't move after a robot reboot | The gripper isn't really activated. `gripper_bringup` re-activates it automatically; to do it by hand: `ros2 service call /robotiq_activation_controller/reactivate_gripper std_srvs/srv/Trigger`. |
 | `Cannot connect to the Robotiq gripper on /tmp/ttyUR` / `Could not activate the gripper` in the driver log | Fix the cause above, then retry without restarting: `ros2 control set_hardware_component_state RobotiqGripperHardwareInterface active`, then activate the gripper controllers (`ros2 control switch_controllers --activate gripper_joint_state_broadcaster robotiq_gripper_controller robotiq_activation_controller`). Or restart the driver. |
 | `/joint_states` has extra joints named `UR<serial>_...` | That's the robot's own ROS 2 node. Set `export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (see setup). |
