@@ -60,17 +60,6 @@ it goes in `~/.bashrc`.
 After building **new** packages, open a new terminal (or `source ~/ws/ur/install/setup.bash`
 again) so ROS finds them.
 
-**Workspace set up before Dec 2026?** It used PickNik's older Robotiq driver. Switch to Robotiq's:
-
-```bash
-cd ~/ws/ur/src
-git -C ur7e_robotiq pull
-rm -rf ros2_robotiq_gripper serial                  # old driver and its serial library
-vcs import . < ur7e_robotiq/ur7e_robotiq.repos
-cd ~/ws/ur && rm -rf build install log
-rosdep install --from-paths src --ignore-src -y && colcon build --symlink-install
-```
-
 ## MoveIt demo (no robot needed)
 
 ```bash
@@ -164,8 +153,8 @@ On the teach pendant (PolyScope X 10.13):
    doesn't use it): install
    [`external-control-1.2.1.urcapx`](https://github.com/UniversalRobots/Universal_Robots_ExternalControl_URCapX/releases)
    from a USB stick via ☰ → System Manager → URCaps → **+URCap**. After the reboot, open the
-   **External Control** application and set the host IP to the PC's address (`<PC_IP>`). Create and save a
-   program `ros_control` containing only an **External Control** node.
+   **External Control** application and set the host IP to the PC's address (`<PC_IP>`).
+   Create and save a program `ros_control` containing only an **External Control** node.
 3. **Tool Comm Forwarder URCapX** (lets ROS talk to the gripper through the wrist connector):
    install [`tool-comm-forwarder-1.0.0.urcapx`](https://github.com/UniversalRobots/Universal_Robots_ToolComm_Forwarder_URCapX/releases)
    the same way, then press **Start** for it in the Application screen. Make sure port 54321
@@ -190,9 +179,7 @@ v1.4.1 (30 Nov 2026), headless mode, starting with the tool unpowered (no robot 
 boot): the program is sent, the gripper connects and activates, the program is resent
 automatically, then gripper open/close through its action (with the gripper's own
 "reached"/"stalled" detection) and through MoveIt, and a MoveIt pose goal for `gripper_tcp`
-(5 cm up at 10% speed). Earlier tests with PickNik's `ros2_robotiq_gripper` also covered the
-pendant-program workflow and starting right after a robot boot; those haven't been repeated with
-`robotiq-ros` yet.
+(5 cm up at 10% speed).
 
 Known issues / not yet done:
 
@@ -201,11 +188,11 @@ Known issues / not yet done:
   `Connection to reverse interface dropped` right after `connecting to a gripper on /tmp/ttyUR`.
   In headless mode `gripper_bringup.py` resends the program a second later; with the pendant
   program you press play once more. The gripper activates while the program is stopped, so its
-  ~2 s activation no longer causes a second stop.
+  ~2 s activation doesn't cause a second stop.
 - The driver's first one or two status reads fail (`initial status read attempt 1 of 3 failed`)
   before it connects. Harmless: it retries by itself.
-- Not yet tested with `robotiq-ros`: the pendant-program workflow (`headless_mode:=false`), and
-  closing on an object (the action should report `stalled: true`).
+- Not yet tested: the pendant-program workflow (`headless_mode:=false`), starting right after a
+  robot boot, and closing on an object (the action should report `stalled: true`).
 - UR7e **20265702166** still needs the one-time robot setup below and its calibration file.
 - The `ros_control` program on 20265702158 also has a Script node
   (`set_tool_voltage(24)`, `set_tool_communication(True, 115200, 0, 1, 1.5, 3.5)`) before the
@@ -231,7 +218,7 @@ ros2 run ur7e_robotiq_bringup check_gripper_comm.py <ROBOT_IP>
 | Symptom | Cause / fix |
 | --- | --- |
 | `Package 'ur7e_robotiq_...' not found` | The workspace isn't sourced in this terminal: `source ~/ws/ur/install/setup.bash`. |
-| `No such file or directory: /opt/ros/lyrical/share/robotiq_description/urdf/2f_85.ros2_control.xacro` | This terminal was sourced before the Robotiq packages were built into the workspace, so it finds the older apt `robotiq_description`. Run `source ~/ws/ur/install/setup.bash` again (or open a new terminal). After building **new** packages, always re-source. |
+| `No such file or directory: /opt/ros/lyrical/share/robotiq_description/urdf/2f_85.ros2_control.xacro` | This terminal was sourced before the Robotiq packages were built into the workspace, so it finds the apt `robotiq_description` instead. Run `source ~/ws/ur/install/setup.bash` again (or open a new terminal). After building **new** packages, always re-source. |
 | Driver log: `socat ... Broken pipe`, `Failed to communicate with the Robotiq gripper`; `check_gripper_comm.py` says *the robot closed the connection immediately* | The forwarder can't open the wrist serial port. Uninstall the **Robotiq Grippers URCapX**, set Tool I/O **Controlled By** to **User**, then **restart the controller** (a restart is required). Also check the forwarder is **Started** in the Application screen. |
 | Driver log: the gripper doesn't answer even though `check_gripper_comm.py` worked before; or the launch stops with *A gripper serial bridge (socat on /tmp/ttyUR) from an earlier launch is still running* | A bridge from an earlier launch (e.g. one that crashed) is still connected to the forwarder. Stop all robot launches, run `pkill -f 'link=/tmp/ttyUR'; pkill -f tool_communication.py`, then start again. |
 | `check_gripper_comm.py`: *cannot connect* | Forwarder not installed/started, or port 54321 blocked under Inbound Connections. |
