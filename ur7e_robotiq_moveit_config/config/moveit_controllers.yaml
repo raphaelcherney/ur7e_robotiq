@@ -25,7 +25,7 @@ moveit_simple_controller_manager:
       - wrist_2_joint
       - wrist_3_joint
 
-  # Started by ur7e_robotiq_control (simulation only for now)
+  # Started by ur7e_robotiq_bringup
   robotiq_gripper_controller:
     action_ns: gripper_cmd
     type: ParallelGripperCommand

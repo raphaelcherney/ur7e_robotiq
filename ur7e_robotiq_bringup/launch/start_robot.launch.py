@@ -1,17 +1,18 @@
 """Start the UR7e + Robotiq 2F-85 with ros2_control (real robot or mock hardware).
 
 Simulated (no robot needed):
-    ros2 launch ur7e_robotiq_control start_robot.launch.py use_mock_hardware:=true
+    ros2 launch ur7e_robotiq_bringup start_robot.launch.py use_mock_hardware:=true
 
 Real robot, robot in Remote control mode (robot_serial is on the arm's label and selects its
 calibration):
-    ros2 launch ur7e_robotiq_control start_robot.launch.py robot_serial:=20265702158
+    ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_serial:=20265702158
 
 Real robot using the ros_control program on the pendant instead (robot in Local mode):
-    ros2 launch ur7e_robotiq_control start_robot.launch.py robot_serial:=20265702158 headless_mode:=false
+    ros2 launch ur7e_robotiq_bringup start_robot.launch.py robot_serial:=20265702158 headless_mode:=false
 
 This wraps ur_robot_driver's standard ur_control.launch.py, swapping in our combined
-arm + gripper model, and adds the gripper controllers.
+arm + gripper model, and adds Robotiq's gripper controllers (robotiq_controllers), configured by
+robotiq_description's own config/robotiq_controllers*.yaml.
 
 On the real robot the gripper is controlled through the UR wrist connector. That needs the
 Tool Comm Forwarder URCapX installed and started on the robot (see README). The gripper is
@@ -22,12 +23,13 @@ program press play again. Use use_gripper:=false to run the arm alone.
 
 import subprocess
 
-from launch import LaunchDescription
+from launch import LaunchDescription, Substitution
 from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
     LogInfo,
     OpaqueFunction,
+    SetLaunchConfiguration,
     Shutdown,
 )
 from launch.conditions import IfCondition
@@ -40,7 +42,26 @@ from launch.substitutions import (
     PythonExpression,
 )
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterFile
 from launch_ros.substitutions import FindPackageShare
+from robotiq_description import gripper_models
+
+GRIPPER_MODEL = "2f_85"
+
+
+# BEGIN_CITATION [5, grippers/robotiq_description/launch/robotiq_control.launch.py:154-160]
+class ParameterFilePath(Substitution):
+    """Path to a copy of a parameter file with its $(var ...) substitutions filled in."""
+
+    def __init__(self, parameter_file):
+        super().__init__()
+        self.parameter_file = parameter_file
+
+    def perform(self, context):
+        return str(self.parameter_file.evaluate(context))
+
+
+# END_CITATION
 
 
 def start_if_no_other_gripper_bridge(context, use_tool_communication, actions):
@@ -94,7 +115,7 @@ def generate_launch_description():
             "kinematics_params_file",
             default_value=PathJoinSubstitution(
                 [
-                    FindPackageShare("ur7e_robotiq_control"),
+                    FindPackageShare("ur7e_robotiq_bringup"),
                     "config",
                     "calibration",
                     ["ur7e_", LaunchConfiguration("robot_serial"), ".yaml"],
@@ -132,7 +153,7 @@ def generate_launch_description():
         [
             "'",
             PathJoinSubstitution(
-                [FindPackageShare("ur7e_robotiq_control"), "config", "controller_manager_real_gripper.yaml"]
+                [FindPackageShare("ur7e_robotiq_bringup"), "config", "controller_manager_real_gripper.yaml"]
             ),
             "' if '",
             use_tool_communication,
@@ -144,6 +165,7 @@ def generate_launch_description():
         ]
     )
 
+    # BEGIN_CITATION [2, my_robot_cell/my_robot_cell_control/launch/start_robot.launch.py:54-84]
     ur_control = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution(
@@ -159,7 +181,7 @@ def generate_launch_description():
             # Our combined arm + gripper model, read by ur_robot_driver's ur_rsp.launch.py
             "description_file": PathJoinSubstitution(
                 [
-                    FindPackageShare("ur7e_robotiq_control"),
+                    FindPackageShare("ur7e_robotiq_bringup"),
                     "urdf",
                     "ur7e_robotiq_controlled.urdf.xacro",
                 ]
@@ -176,10 +198,46 @@ def generate_launch_description():
             "headless_mode": headless_mode,
         }.items(),
     )
+    # END_CITATION
 
-    gripper_controllers_file = PathJoinSubstitution(
-        [FindPackageShare("ur7e_robotiq_control"), "config", "robotiq_controllers.yaml"]
+    # Gripper controllers: Robotiq's own settings (robotiq_description/config), which leave the
+    # joint name and goal tolerance as $(var ...) to fill in for the gripper model. The mock gripper
+    # has its own file because it can't report object detection. Their controller types are
+    # declared for robotiq's own controller manager, which we don't use, so
+    # config/gripper_controllers.yaml names them for ours.
+    robotiq_controllers_file = ParameterFilePath(
+        ParameterFile(
+            PathJoinSubstitution(
+                [
+                    FindPackageShare("robotiq_description"),
+                    "config",
+                    PythonExpression(
+                        [
+                            "'robotiq_controllers.mock.yaml' if '",
+                            use_mock_hardware,
+                            "' == 'true' else 'robotiq_controllers.yaml'",
+                        ]
+                    ),
+                ]
+            ),
+            allow_substs=True,
+        )
     )
+    gripper_controllers_file = PathJoinSubstitution(
+        [FindPackageShare("ur7e_robotiq_bringup"), "config", "gripper_controllers.yaml"]
+    )
+    gripper_param_files = [
+        "--param-file",
+        robotiq_controllers_file,
+        "--param-file",
+        gripper_controllers_file,
+    ]
+    gripper_model_config = [
+        SetLaunchConfiguration("gripper_joint", gripper_models.GRIPPER_JOINTS[GRIPPER_MODEL]),
+        SetLaunchConfiguration(
+            "gripper_goal_tolerance", str(gripper_models.GRIPPER_GOAL_TOLERANCES[GRIPPER_MODEL])
+        ),
+    ]
     gripper_controllers = ["robotiq_gripper_controller", "robotiq_activation_controller"]
 
     # Simulation: start the gripper controllers right away.
@@ -188,7 +246,8 @@ def generate_launch_description():
         executable="spawner",
         condition=IfCondition(use_mock_hardware),
         arguments=gripper_controllers
-        + ["--controller-manager", "/controller_manager", "--param-file", gripper_controllers_file],
+        + ["--controller-manager", "/controller_manager"]
+        + gripper_param_files,
     )
 
     # Real robot: load them inactive; gripper_bringup activates them when the program runs.
@@ -198,16 +257,11 @@ def generate_launch_description():
         condition=real_gripper,
         arguments=["gripper_joint_state_broadcaster"]
         + gripper_controllers
-        + [
-            "--inactive",
-            "--controller-manager",
-            "/controller_manager",
-            "--param-file",
-            gripper_controllers_file,
-        ],
+        + ["--inactive", "--controller-manager", "/controller_manager"]
+        + gripper_param_files,
     )
     gripper_bringup = Node(
-        package="ur7e_robotiq_control",
+        package="ur7e_robotiq_bringup",
         executable="gripper_bringup.py",
         condition=real_gripper,
         parameters=[{"headless_mode": headless_mode}],
@@ -222,4 +276,4 @@ def generate_launch_description():
         ],
     )
 
-    return LaunchDescription(declared_arguments + [start])
+    return LaunchDescription(declared_arguments + gripper_model_config + [start])

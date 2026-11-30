@@ -1,0 +1,10 @@
+# Controller manager settings for the real robot with the gripper (used instead of
+# ur_robot_driver's ur7e_update_rate.yaml).
+controller_manager:
+  ros__parameters:
+    update_rate: 500  # Hz, same as ur_robot_driver's default for the UR7e
+    # Don't start the gripper hardware at launch. robotiq_driver checks that the gripper answers
+    # when it opens its serial port, but the robot only powers the tool once the robot program
+    # runs. scripts/gripper_bringup.py brings the gripper hardware up when the program starts.
+    hardware_components_initial_state:
+      unconfigured: [RobotiqGripperHardwareInterface]

@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
   Kinematic/visual description of the cell: UR7e arm + UR-to-Robotiq coupling + Robotiq 2F-85.
-  This file contains NO ros2_control tags. Those live in ur7e_robotiq_control, following the
+  This file contains NO ros2_control tags. Those live in ur7e_robotiq_bringup, following the
   layout of the official UR "my_robot_cell" tutorial:
   https://docs.universal-robots.com/Universal_Robots_ROS2_Documentation/doc/ur_tutorials/my_robot_cell/doc/index.html
 -->
@@ -10,6 +10,7 @@
   <xacro:include filename="$(find robotiq_description)/urdf/ur_to_robotiq_adapter.urdf.xacro"/>
   <xacro:include filename="$(find robotiq_description)/urdf/robotiq_2f_85_macro.urdf.xacro"/>
 
+  <!-- BEGIN_CITATION [2, my_robot_cell/my_robot_cell_description/urdf/my_robot_cell_macro.xacro:5-95] -->
   <xacro:macro name="ur7e_robotiq" params="
     parent
     *origin
@@ -40,7 +41,7 @@
     <!-- Robotiq coupling between the UR tool flange (tool0) and the gripper -->
     <xacro:ur_to_robotiq prefix="${tf_prefix}" parent="${tf_prefix}tool0" child="${tf_prefix}gripper_mount_link"/>
 
-    <!-- The gripper. ros2_control is added separately (see ur7e_robotiq_control). -->
+    <!-- The gripper. ros2_control is added separately (see ur7e_robotiq_bringup). -->
     <xacro:robotiq_gripper
       name="RobotiqGripperHardwareInterface"
       prefix="${tf_prefix}"
@@ -58,4 +59,5 @@
       <origin xyz="0 0 0.135" rpy="0 0 0"/>
     </joint>
   </xacro:macro>
+  <!-- END_CITATION -->
 </robot>

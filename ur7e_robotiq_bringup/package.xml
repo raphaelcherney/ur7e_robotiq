@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>ur7e_robotiq_control</name>
+  <name>ur7e_robotiq_bringup</name>
   <version>0.1.0</version>
-  <description>ros2_control bringup for a UR7e with a Robotiq 2F-85 gripper (real or mock hardware).</description>
+  <description>Starts a UR7e with a Robotiq 2F-85 gripper (real or mock hardware): runs ur_robot_driver with the combined arm + gripper model and adds Robotiq's gripper controllers. Implements no controllers itself.</description>
   <maintainer email="raphael.cherney@northwestern.edu">Raphael Cherney</maintainer>
   <license>BSD-3-Clause</license>
 
@@ -17,7 +17,6 @@
   <exec_depend>std_srvs</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
-  <exec_depend>parallel_gripper_controller</exec_depend>
   <exec_depend>socat</exec_depend>
   <exec_depend>robotiq_controllers</exec_depend>
   <exec_depend>robotiq_description</exec_depend>

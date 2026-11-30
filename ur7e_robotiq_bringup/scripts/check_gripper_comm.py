@@ -6,7 +6,7 @@ prints the reply. The gripper does not move. Stop the ROS driver first (only one
 use the forwarder at a time), and have the ros_control program played at least once since the
 robot booted (that is what powers the tool and enables RS-485).
 
-    ros2 run ur7e_robotiq_control check_gripper_comm.py [robot_ip]
+    ros2 run ur7e_robotiq_bringup check_gripper_comm.py [robot_ip]
 """
 
 import socket

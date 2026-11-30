@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ur7e_robotiq_control)
+project(ur7e_robotiq_bringup)
 
 find_package(ament_cmake REQUIRED)
 

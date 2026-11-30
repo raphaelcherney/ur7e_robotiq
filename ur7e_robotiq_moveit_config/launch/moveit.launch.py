@@ -1,15 +1,20 @@
 """Start MoveIt (move_group + RViz) for the UR7e + Robotiq 2F-85.
 
-Run this after ur7e_robotiq_control/start_robot.launch.py is up (real or mock hardware):
+Run this after ur7e_robotiq_bringup/start_robot.launch.py is up (real or mock hardware):
     ros2 launch ur7e_robotiq_moveit_config moveit.launch.py
 
-Modeled on ur_moveit_config/launch/ur_moveit.launch.py. Like that file, the robot model is
-read from the /robot_description topic published by the driver, so MoveIt always uses the
-same (calibrated) model as the robot.
+This is ur_moveit_config's ur_moveit.launch.py with two changes: our SRDF (UR's arm SRDF plus the
+gripper) and our controller list (UR's arm controller plus the gripper controller). Everything
+else (kinematics, planners, arm joint limits, RViz layout) is loaded from ur_moveit_config.
+Like UR's launch file, the robot model is read from the /robot_description topic published by
+the driver, so MoveIt always uses the same (calibrated) model as the robot.
 """
 
 import os
+from pathlib import Path
 
+import yaml
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, RegisterEventHandler
 from launch.conditions import IfCondition
@@ -37,11 +42,19 @@ def generate_launch_description():
         ),
     ]
 
-    # Loads config/ur7e_robotiq.srdf, kinematics.yaml, joint_limits.yaml,
-    # moveit_controllers.yaml and the *_planning.yaml pipelines from this package.
-    moveit_config = MoveItConfigsBuilder(
-        "ur7e_robotiq", package_name="ur7e_robotiq_moveit_config"
-    ).to_moveit_configs()
+    config = Path(get_package_share_directory("ur7e_robotiq_moveit_config")) / "config"
+
+    # BEGIN_CITATION [3, ur_moveit_config/launch/ur_moveit.launch.py:110-201]
+    # Everything not overridden here (kinematics.yaml, joint_limits.yaml, the *_planning.yaml
+    # pipelines, pilz_cartesian_limits.yaml) comes from ur_moveit_config.
+    moveit_config = (
+        MoveItConfigsBuilder(robot_name="ur", package_name="ur_moveit_config")
+        .robot_description_semantic(config / "ur7e_robotiq.srdf.xacro")
+        .trajectory_execution(config / "moveit_controllers.yaml")
+        .to_moveit_configs()
+    )
+    with open(config / "gripper_joint_limits.yaml") as f:
+        gripper_joint_limits = {"robot_description_planning": yaml.safe_load(f)}
 
     warehouse_ros_config = {
         "warehouse_plugin": "warehouse_ros_sqlite::DatabaseConnection",
@@ -61,6 +74,7 @@ def generate_launch_description():
         output="screen",
         parameters=[
             moveit_config.to_dict(),
+            gripper_joint_limits,
             warehouse_ros_config,
             {"use_sim_time": use_sim_time, "publish_robot_description_semantic": True},
         ],
@@ -74,15 +88,14 @@ def generate_launch_description():
         output="log",
         arguments=[
             "-d",
-            PathJoinSubstitution(
-                [FindPackageShare("ur7e_robotiq_moveit_config"), "config", "moveit.rviz"]
-            ),
+            PathJoinSubstitution([FindPackageShare("ur_moveit_config"), "config", "moveit.rviz"]),
         ],
         parameters=[
             moveit_config.robot_description_semantic,
             moveit_config.robot_description_kinematics,
             moveit_config.planning_pipelines,
             moveit_config.joint_limits,
+            gripper_joint_limits,
             warehouse_ros_config,
             {"use_sim_time": use_sim_time},
         ],
@@ -100,3 +113,4 @@ def generate_launch_description():
             ),
         ]
     )
+    # END_CITATION
