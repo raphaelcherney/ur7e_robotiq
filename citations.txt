@@ -1,10 +1,10 @@
 Worked With: Matt Elwin (reviewed the architecture, 11/30/2026)
 [1] Claude Code: Opus 5.5, Anthropic. Used On: 11/18/2026 - 11/30/2026.
     TODO Transcript: transcripts/ (not added yet)
-    Files written by AI and edited by me (commits co-authored with Claude). Every file in this
-    repository except the robot calibration below, so this is the exhaustive list:
+    Files written by AI and edited by me (commits co-authored with Claude):
        - README.md
        - citations.txt
+    Files written primarily by AI (commits co-authored with Claude):
        - ur7e_robotiq.repos
        - .gitignore
        - ur7e_robotiq_description/CMakeLists.txt
